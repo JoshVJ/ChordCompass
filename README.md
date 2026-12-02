@@ -1,4 +1,5 @@
 # Chord Compass
+Built with Claude (Anthropic)
 
 An interactive circle of fifths. Pick a key, see its chords, browse common
 progressions, and hear them played with a piano or chiptune sound.
