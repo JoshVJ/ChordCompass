@@ -15,7 +15,7 @@ progressions, and hear them played with a piano or chiptune sound.
 * **Click any chord card** to hear that chord.
 * **Click a progression** to see it written out in your key, then press **Play Sample**.
 * Switch between **Piano** and **Chiptune**, change the **tempo**, or turn on **Loop**.
-* Along the bottom, choose **Light** or **Dark** and one of six **accent colours**.
+* Along the bottom, choose **Light** or **Dark** and one of six **accent colors**.
   Your choice is remembered the next time you open the app.
 
 ## Run it right now (needs a JDK 17+)
