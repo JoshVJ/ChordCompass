@@ -1431,20 +1431,34 @@ public class ChordCompass {
     }
 
     static Image makeIcon() {
-        BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+        return makeIcon(128);
+    }
+
+    /** The app icon, drawn at any size (also used to generate packaging/icon.* files). */
+    static BufferedImage makeIcon(int size) {
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
         quality(g);
-        g.setColor(ACCENT);
+        g.scale(size / 128.0, size / 128.0);
+        Color purple = new Color(0x8A3FC8), dark = new Color(0x5E2391), tint = new Color(0xD9B8F0);
+        g.setColor(purple);
         g.fill(new RoundRectangle2D.Double(4, 4, 120, 120, 30, 30));
-        double cx = 64, cy = 64;
+        double cx = 64, cy = 64, r0 = 22, r1 = 50;
+        Area ring = new Area(new Ellipse2D.Double(cx - r1, cy - r1, 2 * r1, 2 * r1));
+        ring.subtract(new Area(new Ellipse2D.Double(cx - r0, cy - r0, 2 * r0, 2 * r0)));
         g.setColor(Color.WHITE);
-        g.fill(new Ellipse2D.Double(cx - 46, cy - 46, 92, 92));
-        g.setColor(HILITE);
-        g.fill(seg(cx, cy, 20, 46, 0, 45));
-        g.setColor(ACCENT);
-        g.fill(seg(cx, cy, 30, 46, 0, 15));
-        g.setColor(Color.WHITE);
-        g.fill(new Ellipse2D.Double(cx - 20, cy - 20, 40, 40));
+        g.fill(ring);
+        g.setColor(tint);
+        g.fill(seg(cx, cy, r0, r1, 0, 45));            // the three-key window
+        g.setColor(dark);
+        g.fill(seg(cx, cy, r0, r1, 0, 15));            // the chosen key
+        g.setColor(new Color(0xB48BD6));
+        g.setStroke(new BasicStroke(1.4f));
+        for (int i = 0; i < 12; i++) {
+            double t = Math.toRadians(15 + 30.0 * i);
+            g.draw(new Line2D.Double(cx + r0 * Math.sin(t), cy - r0 * Math.cos(t),
+                    cx + r1 * Math.sin(t), cy - r1 * Math.cos(t)));
+        }
         g.dispose();
         return img;
     }
