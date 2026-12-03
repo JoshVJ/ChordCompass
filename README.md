@@ -37,6 +37,13 @@ Not sure which Mac you have? Apple menu > About This Mac. "Chip: Apple M..." mea
   (or use the Major / Minor switch at the top right).
 * **Click any chord card** to hear that chord.
 * **Click a progression** to see it written out in your key, then press **Play Sample**.
+* **Build your own:** the row under "How to play" is your progression. Drag any chord from
+  "Chords in this key" onto a slot to replace it, drag one slot onto another to swap them,
+  or drop a chord on the dashed **+** slot to add one (up to 7). Hover a slot and click the **x**
+  to remove it, or press **Reset** to go back to the preset. Your edits follow you when you
+  rotate the circle to another key, and play back with **Play Sample**.
+
+![building a progression](docs/preview-builder.png)
 * Switch between **Piano** and **Chiptune**, change the **tempo**, or turn on **Loop**.
 * Along the bottom, choose **Light** or **Dark** and one of six **accent colours**.
   Your choice is remembered.

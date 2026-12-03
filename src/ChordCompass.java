@@ -9,6 +9,7 @@ import java.awt.event.*;
 import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.function.Consumer;
@@ -43,6 +44,11 @@ public class ChordCompass {
     static final String[] FIFTHS_MAJOR = {"C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F"};
 
     record Progression(String name, int[] degrees, boolean majorV) {}
+
+    /** One slot of the progression the user is building: a scale degree (0-6). */
+    record Slot(int degree, boolean majorV) {}
+
+    static final int MIN_SLOTS = 2, MAX_SLOTS = 7;
 
     static final List<Progression> MAJOR_PROGS = List.of(
             new Progression("Pop", new int[]{0, 4, 5, 3}, false),
@@ -733,21 +739,54 @@ public class ChordCompass {
         }
     }
 
-    /** A clickable chord card: roman numeral, chord name and notes. */
+    interface DragListener {
+        void drag(ChordCard src, MouseEvent e, boolean finished);
+    }
+
+    /** A chord card: roman numeral, chord name and notes. Click to hear it, drag to build with it. */
     static final class ChordCard extends JComponent {
         String numeral = "", name = "", notes = "";
-        boolean active, hover;
+        boolean active, hover, dragSource, dropHover;
+        Slot slot;               // the scale degree this card stands for
+        int slotIndex = -1;      // position in the progression, or -1 in the key's chord row
+        DragListener dragListener;
+        Runnable onRemove;
         final Runnable onClick;
+        private Point pressPoint;
+        private boolean dragging;
 
         ChordCard(Runnable onClick) {
             this.onClick = onClick;
             setPreferredSize(new Dimension(88, 84));
             setMinimumSize(new Dimension(60, 84));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            addMouseListener(new MouseAdapter() {
+            MouseAdapter ma = new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent e) {
-                    ChordCard.this.onClick.run();
+                    pressPoint = e.getPoint();
+                    dragging = false;
+                }
+
+                @Override
+                public void mouseDragged(MouseEvent e) {
+                    if (dragListener == null || pressPoint == null) return;
+                    if (!dragging && e.getPoint().distance(pressPoint) > 6) dragging = true;
+                    if (dragging) dragListener.drag(ChordCard.this, e, false);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    Point pp = pressPoint;
+                    pressPoint = null;
+                    if (dragging) {
+                        dragging = false;
+                        dragListener.drag(ChordCard.this, e, true);
+                        return;
+                    }
+                    if (pp != null && contains(e.getPoint())) {
+                        if (onRemove != null && removeRect().contains(pp)) onRemove.run();
+                        else ChordCard.this.onClick.run();
+                    }
                 }
 
                 @Override
@@ -761,7 +800,13 @@ public class ChordCompass {
                     hover = false;
                     repaint();
                 }
-            });
+            };
+            addMouseListener(ma);
+            addMouseMotionListener(ma);
+        }
+
+        Rectangle removeRect() {
+            return new Rectangle(getWidth() - 28, 0, 28, 28);
         }
 
         void set(Chord c) {
@@ -782,22 +827,97 @@ public class ChordCompass {
         protected void paintComponent(Graphics g0) {
             Graphics2D g = (Graphics2D) g0.create();
             quality(g);
-            int w = getWidth(), h = getHeight();
+            paintCard(g, getWidth(), getHeight(), false);
+            g.dispose();
+        }
+
+        /** Draws the card; {@code ghost} is the translucent copy that follows the cursor while dragging. */
+        void paintCard(Graphics2D g, int w, int h, boolean ghost) {
+            boolean on = active && !ghost;
+            if (dragSource && !ghost) g.setComposite(AlphaComposite.SrcOver.derive(0.35f));
             RoundRectangle2D rr = new RoundRectangle2D.Double(1, 1, w - 3, h - 3, 18, 18);
-            g.setColor(active ? ACCENT : hover ? HOVER : CARD);
+            g.setColor(on ? ACCENT : (dropHover && !ghost) ? HILITE : (hover && !ghost) ? HOVER : CARD);
             g.fill(rr);
-            g.setColor(active ? ACCENT_DARK : hover ? HILITE : LINE);
-            g.setStroke(new BasicStroke(1.5f));
+            g.setColor(on ? ACCENT_DARK : ghost ? ACCENT : dropHover ? ACCENT : hover ? HILITE : LINE);
+            g.setStroke(new BasicStroke(ghost ? 2.4f : dropHover ? 3f : 1.5f));
             g.draw(rr);
             g.setFont(BASE.deriveFont(Font.PLAIN, 13f));
-            g.setColor(active ? new Color(0xEBD8F7) : MUTED);
+            g.setColor(on ? new Color(0xEBD8F7) : MUTED);
             centeredText(g, numeral, w / 2.0, h * 0.24);
             g.setFont(BASE.deriveFont(Font.BOLD, 23f));
-            g.setColor(active ? Color.WHITE : INK);
+            g.setColor(on ? Color.WHITE : INK);
             centeredText(g, name, w / 2.0, h * 0.54);
             g.setFont(BASE.deriveFont(Font.PLAIN, 12f));
-            g.setColor(active ? new Color(0xF3E6FB) : ACCENT_TEXT);
+            g.setColor(on ? new Color(0xF3E6FB) : ACCENT_TEXT);
             centeredText(g, notes, w / 2.0, h * 0.80);
+            if (onRemove != null && hover && !ghost && !dragSource) {   // small x to remove this slot
+                g.setColor(on ? Color.WHITE : MUTED);
+                g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(new Line2D.Double(w - 19, 9, w - 11, 17));
+                g.draw(new Line2D.Double(w - 11, 9, w - 19, 17));
+            }
+        }
+    }
+
+    /** Dashed "+" slot at the end of the progression: drop a chord on it to add it. */
+    static final class DropSlot extends JComponent {
+        boolean hover;
+
+        DropSlot() {
+            setPreferredSize(new Dimension(88, 84));
+            setMinimumSize(new Dimension(60, 84));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0.create();
+            quality(g);
+            int w = getWidth(), h = getHeight();
+            RoundRectangle2D rr = new RoundRectangle2D.Double(1.5, 1.5, w - 4, h - 4, 18, 18);
+            if (hover) {
+                g.setColor(HOVER);
+                g.fill(rr);
+            }
+            g.setColor(hover ? ACCENT : blend(LINE, MUTED, 0.45));
+            g.setStroke(new BasicStroke(hover ? 2.6f : 1.6f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                    10f, new float[]{6f, 5f}, 0f));
+            g.draw(rr);
+            g.setColor(hover ? ACCENT_TEXT : MUTED);
+            g.setFont(BASE.deriveFont(Font.PLAIN, 30f));
+            centeredText(g, "+", w / 2.0, h * 0.42);
+            g.setFont(BASE.deriveFont(Font.PLAIN, 11f));
+            centeredText(g, "drop to add", w / 2.0, h * 0.74);
+            g.dispose();
+        }
+    }
+
+    /** Transparent overlay (the window's glass pane) that draws the chord being dragged. */
+    static final class DragGhost extends JComponent {
+        ChordCard src;
+        Point pt;
+
+        DragGhost() {
+            setOpaque(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+        }
+
+        void update(ChordCard s, Point p) {
+            src = s;
+            pt = p;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            if (src == null || pt == null) return;
+            Graphics2D g = (Graphics2D) g0.create();
+            quality(g);
+            int w = src.getWidth(), h = src.getHeight();
+            g.translate(pt.x - w / 2, pt.y - h / 2);
+            g.setColor(new Color(0, 0, 0, 45));
+            g.fill(new RoundRectangle2D.Double(4, 8, w - 3, h - 3, 18, 18));
+            g.setComposite(AlphaComposite.SrcOver.derive(0.94f));
+            src.paintCard(g, w, h, true);
             g.dispose();
         }
     }
@@ -1082,7 +1202,7 @@ public class ChordCompass {
     final JPanel root = new JPanel(new BorderLayout(24, 0));
     final CirclePanel circle;
     final JLabel titleLabel = new TLabel(false);
-    final Pill majorPill, minorPill, pianoPill, chipPill, loopPill, lightPill, darkPill;
+    final Pill majorPill, minorPill, pianoPill, chipPill, loopPill, lightPill, darkPill, resetPill;
     final Swatch[] swatches = new Swatch[ACCENTS.length];
     final java.util.prefs.Preferences prefs = java.util.prefs.Preferences.userNodeForPackage(ChordCompass.class);
     final ChordCard[] scaleCards = new ChordCard[7];
@@ -1096,6 +1216,10 @@ public class ChordCompass {
     final JLabel tempoLabel = new TLabel(false);
 
     ChordCard[] progCards = new ChordCard[0];
+    final List<Slot> slots = new ArrayList<>();     // the progression being built
+    DropSlot dropSlot;
+    DragGhost ghost;
+    boolean dragActive;
     Scale scale = new Scale(0, false);
     int progIndex = 0;
     boolean chip = false, progPlaying = false;
@@ -1122,6 +1246,7 @@ public class ChordCompass {
         pianoPill = new Pill("Piano", true, () -> setSound(false));
         chipPill = new Pill("Chiptune", false, () -> setSound(true));
         loopPill = new Pill("Loop", false, this::toggleLoop);
+        resetPill = new Pill("Reset", false, this::resetToPreset);
         lightPill = new Pill("Light", !dark, () -> setTheme(false, accentIndex));
         darkPill = new Pill("Dark", dark, () -> setTheme(true, accentIndex));
         for (int i = 0; i < swatches.length; i++) {
@@ -1134,6 +1259,7 @@ public class ChordCompass {
         root.add(circle, BorderLayout.CENTER);
         root.add(buildRightPanel(), BorderLayout.EAST);
         root.setPreferredSize(new Dimension(1320, 720));
+        resetSlots();
         refresh();
     }
 
@@ -1188,12 +1314,14 @@ public class ChordCompass {
         // chords in key
         c.gridy = row++;
         c.insets = new Insets(0, 2, 6, 0);
-        p.add(sectionLabel("CHORDS IN THIS KEY  (click one to hear it)"), c);
+        p.add(sectionLabel("CHORDS IN THIS KEY  (click to hear, drag into your progression)"), c);
         JPanel cards = new JPanel(new GridLayout(1, 7, 8, 0));
         cards.setOpaque(false);
         for (int i = 0; i < 7; i++) {
             final int d = i;
             scaleCards[i] = new ChordCard(() -> previewChord(scale.chordFor(d, false), scaleCards[d]));
+            scaleCards[i].slot = new Slot(d, false);
+            scaleCards[i].dragListener = this::onDrag;
             cards.add(scaleCards[i]);
         }
         c.gridy = row++;
@@ -1214,10 +1342,15 @@ public class ChordCompass {
         detailTitle.setForeground(INK);
         detailLine.setFont(BASE.deriveFont(Font.PLAIN, 15f));
         detailLine.setForeground(MUTED);
-        JPanel dh = new JPanel(new GridLayout(2, 1, 0, 2));
+        JPanel titleRow = new JPanel(new BorderLayout());
+        titleRow.setOpaque(false);
+        titleRow.add(detailTitle, BorderLayout.CENTER);
+        titleRow.add(resetPill, BorderLayout.EAST);
+        resetPill.setVisible(false);
+        JPanel dh = new JPanel(new BorderLayout(0, 2));
         dh.setOpaque(false);
-        dh.add(detailTitle);
-        dh.add(detailLine);
+        dh.add(titleRow, BorderLayout.NORTH);
+        dh.add(detailLine, BorderLayout.CENTER);
         c.gridy = row++;
         c.insets = new Insets(0, 2, 10, 0);
         p.add(dh, c);
@@ -1276,7 +1409,9 @@ public class ChordCompass {
 
     /** Change the key (position on the circle) and/or mode. */
     void setKey(int pos, boolean minor) {
+        boolean modeChanged = minor != scale.minor;
         scale = new Scale(pos, minor);
+        if (modeChanged) resetSlots();      // degrees mean different chords in major and minor
         refresh();
     }
 
@@ -1296,6 +1431,7 @@ public class ChordCompass {
             Progression pr = list.get(i);
             progList.add(new ProgRow(pr.name(), numeralText(pr), i == progIndex, () -> {
                 progIndex = idx;
+                resetSlots();
                 refresh();
             }));
         }
@@ -1313,24 +1449,64 @@ public class ChordCompass {
         return sb.toString();
     }
 
+    // ---- the progression being built -----------------------------------
+
+    /** Fill the slots from the currently selected preset progression. */
+    void resetSlots() {
+        slots.clear();
+        Progression pr = progs().get(progIndex);
+        for (int d : pr.degrees()) slots.add(new Slot(d, pr.majorV() && d == 4));
+    }
+
+    boolean isEdited() {
+        Progression pr = progs().get(progIndex);
+        if (pr.degrees().length != slots.size()) return true;
+        for (int i = 0; i < slots.size(); i++) {
+            int d = pr.degrees()[i];
+            if (slots.get(i).degree() != d || slots.get(i).majorV() != (pr.majorV() && d == 4)) return true;
+        }
+        return false;
+    }
+
+    List<Chord> slotChords() {
+        List<Chord> out = new ArrayList<>();
+        for (Slot sl : slots) out.add(scale.chordFor(sl.degree(), sl.majorV()));
+        return out;
+    }
+
     void refreshDetail() {
         Progression pr = progs().get(progIndex);
-        List<Chord> chords = scale.chordsFor(pr);
-        detailTitle.setText("How to play: " + pr.name() + " progression");
-        StringBuilder names = new StringBuilder();
+        List<Chord> chords = slotChords();
+        boolean edited = isEdited();
+        detailTitle.setText(edited ? "Your progression  (based on " + pr.name() + ")"
+                : "How to play: " + pr.name() + " progression");
+        resetPill.setVisible(edited);
+        StringBuilder nums = new StringBuilder(), names = new StringBuilder();
         for (Chord ch : chords) {
-            if (names.length() > 0) names.append(" \u2013 ");
+            if (nums.length() > 0) {
+                nums.append(" \u2013 ");
+                names.append(" \u2013 ");
+            }
+            nums.append(ch.numeral);
             names.append(ch.name);
         }
-        detailLine.setText(numeralText(pr) + "   in " + scale.title() + "   =   " + names);
+        detailLine.setText(nums + "   in " + scale.title() + "   =   " + names);
 
         detailCards.removeAll();
-        progCards = new ChordCard[chords.size()];
-        for (int i = 0; i < chords.size(); i++) {
-            progCards[i] = makeCard(chords.get(i));
+        progCards = new ChordCard[slots.size()];
+        for (int i = 0; i < slots.size(); i++) {
+            progCards[i] = makeSlotCard(i);
             detailCards.add(progCards[i]);
         }
-        for (int i = chords.size(); i < 7; i++) {      // keep the same grid as the chord row above
+        int used = slots.size();
+        if (used < MAX_SLOTS) {
+            dropSlot = new DropSlot();
+            detailCards.add(dropSlot);
+            used++;
+        } else {
+            dropSlot = null;
+        }
+        for (; used < 7; used++) {                    // keep the same grid as the chord row above
             JPanel spacer = new JPanel();
             spacer.setOpaque(false);
             detailCards.add(spacer);
@@ -1339,11 +1515,107 @@ public class ChordCompass {
         detailCards.repaint();
     }
 
-    private ChordCard makeCard(Chord ch) {
+    private ChordCard makeSlotCard(int i) {
+        Slot sl = slots.get(i);
+        Chord ch = scale.chordFor(sl.degree(), sl.majorV());
         final ChordCard[] holder = new ChordCard[1];
         holder[0] = new ChordCard(() -> previewChord(ch, holder[0]));
         holder[0].set(ch);
+        holder[0].slot = sl;
+        holder[0].slotIndex = i;
+        holder[0].dragListener = this::onDrag;
+        if (slots.size() > MIN_SLOTS) holder[0].onRemove = () -> removeSlot(i);
         return holder[0];
+    }
+
+    /** Called after the slots change: redraw, and restart playback if it was running. */
+    private void afterEdit(boolean wasPlaying) {
+        refreshDetail();
+        if (wasPlaying) startPlayback();
+    }
+
+    void removeSlot(int i) {
+        if (slots.size() <= MIN_SLOTS) return;
+        boolean wasPlaying = progPlaying;
+        slots.remove(i);
+        afterEdit(wasPlaying);
+    }
+
+    void resetToPreset() {
+        boolean wasPlaying = progPlaying;
+        resetSlots();
+        afterEdit(wasPlaying);
+    }
+
+    // ---- click-and-drag ---------------------------------------------------
+
+    private JComponent dropTargetAt(Point rootPt, ChordCard src) {
+        List<JComponent> candidates = new ArrayList<>();
+        for (ChordCard c : progCards) if (c != null && c != src) candidates.add(c);
+        if (dropSlot != null) candidates.add(dropSlot);
+        for (JComponent c : candidates) {
+            Point p = SwingUtilities.convertPoint(root, rootPt, c);
+            if (new Rectangle(-4, -4, c.getWidth() + 8, c.getHeight() + 8).contains(p)) return c;
+        }
+        return null;
+    }
+
+    void onDrag(ChordCard src, MouseEvent e, boolean finished) {
+        Point rootPt = SwingUtilities.convertPoint(src, e.getPoint(), root);
+        JComponent target = dropTargetAt(rootPt, src);
+        if (!finished) {
+            if (!dragActive) {
+                dragActive = true;
+                src.dragSource = true;
+                src.repaint();
+                JRootPane rp = SwingUtilities.getRootPane(root);
+                if (rp != null) {
+                    if (ghost == null) ghost = new DragGhost();
+                    if (rp.getGlassPane() != ghost) rp.setGlassPane(ghost);
+                    ghost.setVisible(true);
+                }
+            }
+            if (ghost != null && ghost.getParent() != null) {
+                ghost.update(src, SwingUtilities.convertPoint(src, e.getPoint(), ghost));
+            }
+            for (ChordCard c : progCards) {
+                boolean h = c == target;
+                if (c != null && c.dropHover != h) {
+                    c.dropHover = h;
+                    c.repaint();
+                }
+            }
+            if (dropSlot != null && dropSlot.hover != (dropSlot == target)) {
+                dropSlot.hover = dropSlot == target;
+                dropSlot.repaint();
+            }
+        } else {
+            dragActive = false;
+            src.dragSource = false;
+            src.repaint();
+            if (ghost != null) {
+                ghost.update(null, null);
+                ghost.setVisible(false);
+            }
+            for (ChordCard c : progCards) if (c != null) c.dropHover = false;
+            if (dropSlot != null) dropSlot.hover = false;
+            if (target != null) applyDrop(src, target);
+        }
+    }
+
+    void applyDrop(ChordCard src, JComponent target) {
+        boolean wasPlaying = progPlaying;
+        if (target instanceof ChordCard t) {
+            if (src.slotIndex < 0) slots.set(t.slotIndex, new Slot(src.slot.degree(), false));   // replace
+            else if (src.slotIndex != t.slotIndex) Collections.swap(slots, src.slotIndex, t.slotIndex);
+            else return;
+        } else if (target instanceof DropSlot && slots.size() < MAX_SLOTS) {
+            if (src.slotIndex < 0) slots.add(new Slot(src.slot.degree(), false));                // append
+            else slots.add(slots.remove(src.slotIndex));                                           // move to end
+        } else {
+            return;
+        }
+        afterEdit(wasPlaying);
     }
 
     void setTheme(boolean isDark, int accent) {
@@ -1394,7 +1666,7 @@ public class ChordCompass {
 
     void startPlayback() {
         stopPlayback();
-        List<Chord> chords = scale.chordsFor(progs().get(progIndex));
+        List<Chord> chords = slotChords();
         List<int[]> voicing = voice(chords);
         double bpm = tempo.getValue();
         boolean useChip = chip, loop = loopPill.selected;
