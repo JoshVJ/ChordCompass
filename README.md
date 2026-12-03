@@ -5,8 +5,38 @@ Built with Claude (Anthropic)
 An interactive circle of fifths. Pick a key, see its chords, browse common
 progressions, and hear them played with a piano or chiptune sound.
 
-![light theme](docs/preview-light.png)
-![dark theme](docs/preview-dark.png)
+## How to use it
+
+* **Drag** the highlighted window around the circle (or press the left/right arrow keys) to change key.
+<img width="1315" height="748" alt="image" src="https://github.com/user-attachments/assets/92cb486b-87d0-4633-a89d-633a30270579" />
+<br><br><br>
+
+* **Click a progression** to see it written out in your key, then press **Play Sample**.
+<img width="1312" height="742" alt="image" src="https://github.com/user-attachments/assets/c5324fa6-7214-4024-8091-add0cbf3c826" />
+<img width="1316" height="743" alt="image" src="https://github.com/user-attachments/assets/1539f751-e8a5-4b98-955f-756e19e23ea9" />
+<br><br><br>
+
+* **Click any chord card** to hear that chord.
+<img width="1316" height="746" alt="image" src="https://github.com/user-attachments/assets/10b678b9-d3cc-48f1-bb7e-c57a3006fc3a" />
+<br><br><br>
+
+* **Click the outer ring** for a major key, **the middle ring** for a minor key
+  (or use the Major / Minor switch at the top right).
+<img width="1313" height="744" alt="image" src="https://github.com/user-attachments/assets/d4ebf2a7-17ce-42f7-9753-b4f9b3dbe668" />
+<img width="1313" height="741" alt="image" src="https://github.com/user-attachments/assets/549ff4cb-71a1-4cad-b3ab-7b05a658a15b" />
+<br><br><br>
+
+* **Build your own:** the row under "How to play" is your progression. Drag any chord from
+  "Chords in this key" onto a slot to replace it, drag one slot onto another to swap them,
+  or drop a chord on the dashed **+** slot to add one (up to 7). Hover a slot and click the **x**
+  to remove it, or press **Reset** to go back to the preset. Your edits follow you when you
+  rotate the circle to another key, and play back with **Play Sample**.
+<img width="1318" height="747" alt="image" src="https://github.com/user-attachments/assets/5a9d31b8-6cfe-40f6-992d-35980343d3ef" />
+<br><br><br>
+
+* Switch between **Piano** and **Chiptune**, change the **tempo**, or turn on **Loop**.
+* Along the bottom, choose **Light** or **Dark** and one of six **accent colours**.
+  Your choice is remembered.
 
 ## Download
 
@@ -29,24 +59,6 @@ choose **Open**, then **Open** again. If you still see a block, go to
 *System Settings > Privacy & Security* and click **Open Anyway**.
 
 Not sure which Mac you have? Apple menu > About This Mac. "Chip: Apple M..." means Apple Silicon.
-
-## How to use it
-
-* **Drag** the highlighted window around the circle (or press the left/right arrow keys) to change key.
-* **Click the outer ring** for a major key, **the middle ring** for a minor key
-  (or use the Major / Minor switch at the top right).
-* **Click any chord card** to hear that chord.
-* **Click a progression** to see it written out in your key, then press **Play Sample**.
-* **Build your own:** the row under "How to play" is your progression. Drag any chord from
-  "Chords in this key" onto a slot to replace it, drag one slot onto another to swap them,
-  or drop a chord on the dashed **+** slot to add one (up to 7). Hover a slot and click the **x**
-  to remove it, or press **Reset** to go back to the preset. Your edits follow you when you
-  rotate the circle to another key, and play back with **Play Sample**.
-
-![building a progression](docs/preview-builder.png)
-* Switch between **Piano** and **Chiptune**, change the **tempo**, or turn on **Loop**.
-* Along the bottom, choose **Light** or **Dark** and one of six **accent colours**.
-  Your choice is remembered.
 
 ---
 
